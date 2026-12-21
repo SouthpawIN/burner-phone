@@ -13,6 +13,10 @@ pillow>=10.0.0
 # For model inference (if running locally)
 llama-cpp-python>=0.2.0
 
+# Configuration and device connectivity
+PyYAML>=6.0
+paramiko>=3.0.0
+
 # Utilities
 tqdm>=4.66.0
 python-multipart>=0.0.6

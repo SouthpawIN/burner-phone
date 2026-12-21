@@ -184,10 +184,11 @@ screen_pin: "1234"
 ### Emulator
 
 ```yaml
-name: "Android Studio Emulator"
+name: "Android Emulator"
 device_type: "emulator"
-ip_address: "localhost"
-adb_port: 5555
+adb_serial: "emulator-5554"
+ip_address: null
+adb_port: 5554
 screen_pin: null
 ```
 

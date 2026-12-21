@@ -455,6 +455,10 @@ burner-phone/
 
 ---
 
+## macOS emulator quickstart
+
+For a verified headless Apple Silicon setup using the `burner-test` AVD, see [MACOS_EMULATOR_QUICKSTART.md](MACOS_EMULATOR_QUICKSTART.md). The quickstart keeps ADB commands pinned to `emulator-5554` so an attached physical device is not selected.
+
 ## Requirements
 
 - Python 3.8+

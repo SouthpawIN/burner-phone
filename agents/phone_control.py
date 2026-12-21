@@ -93,7 +93,7 @@ class PhoneControlAgent:
             if app_name:
                 is_opening = any(w in cmd_lower for w in ["open", "launch"])
                 return PhoneAction("app", {"action": "open" if is_opening else "close", "name": app_name}, 
-                                  f"{'Open' if is_opening else "Close"} {app_name}")
+                                  f"{'Open' if is_opening else 'Close'} {app_name}")
         
         # Notification actions
         if any(w in cmd_lower for w in ["notification", "message", "read"]):

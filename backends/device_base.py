@@ -22,6 +22,7 @@ class DeviceConfig:
     ip_address: Optional[str] = None
     ssh_port: int = 8022
     adb_port: int = 5555
+    adb_serial: Optional[str] = None
     ssh_key: Optional[str] = None
     ssh_user: str = "droid"
     screen_pin: Optional[str] = None

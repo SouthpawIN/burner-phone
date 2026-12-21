@@ -8,13 +8,26 @@ from .device_base import DeviceBackend, DeviceConfig
 from typing import Optional
 
 
+def resolve_emulator_serial(config: DeviceConfig) -> str:
+    """Resolve the explicit ADB serial used for an emulator session."""
+    if config.adb_serial:
+        return config.adb_serial
+    if config.ip_address and config.ip_address.startswith("emulator-"):
+        return config.ip_address
+    if not config.ip_address or config.ip_address in {"localhost", "127.0.0.1"}:
+        # 5555 is the legacy dataclass default; the first emulator serial is 5554.
+        port = config.adb_port if config.adb_port not in {None, 5555} else 5554
+        return f"emulator-{port}"
+    return f"{config.ip_address}:{config.adb_port or 5555}"
+
+
 class EmulatorBackend(DeviceBackend):
     """Backend for Android emulators"""
     
     def __init__(self, config: DeviceConfig):
         super().__init__(config)
-        # Emulators typically run on localhost
-        self.emulator_addr = f"{config.ip_address or 'localhost'}:{config.adb_port or 5555}"
+        # The emulator serial is explicit so an attached physical device is never selected.
+        self.emulator_addr = resolve_emulator_serial(config)
     
     def _adb_emu(self, command: str, timeout: int = 30) -> bool:
         """Execute ADB command targeting emulator"""

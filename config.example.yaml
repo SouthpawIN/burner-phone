@@ -8,13 +8,13 @@
 # --- OPTION 1: Termux Android (Best Performance) ---
 # For physical Android phones with Termux installed
 # Requires: SSH access to device, Termux:API installed
-name: "My Termux Phone"
-device_type: "termux"
-ip_address: "100.93.96.90"        # Your phone's Tailscale IP
-ssh_port: 8022                     # Termux SSH port
-ssh_key: "~/.ssh/phone_access"     # Path to SSH private key
-ssh_user: "droid"                  # Default Termux username
-screen_pin: "4658"                 # Your screen lock PIN (or null if none)
+# name: "My Termux Phone"
+# device_type: "termux"
+# ip_address: "100.93.96.90"        # Your phone's Tailscale IP
+# ssh_port: 8022                     # Termux SSH port
+# ssh_key: "~/.ssh/phone_access"     # Path to SSH private key
+# ssh_user: "droid"                  # Default Termux username
+# screen_pin: "4658"                 # Your screen lock PIN (or null if none)
 
 # --- OPTION 2: Standard Android via ADB ---
 # For any Android device with ADB enabled (no Termux needed)
@@ -25,14 +25,14 @@ screen_pin: "4658"                 # Your screen lock PIN (or null if none)
 # adb_port: 5555                   # Standard ADB port
 # screen_pin: "1234"               # Your screen lock PIN
 
-# --- OPTION 3: Emulator (No Hardware Required) ---
-# For Android Studio emulator, Genymotion, Waydroid
-# Requires: Emulator running and accessible via ADB
-# name: "Android Emulator"
-# device_type: "emulator"
-# ip_address: "localhost"          # Emulators run locally
-# adb_port: 5555                   # Default emulator ADB port
-# screen_pin: null                 # Emulators usually have no PIN
+# For emulator sessions, use the explicit serial reported by `adb devices`.
+# `emulator-5554` is the default serial for the burner-test AVD.
+name: "Android Emulator"
+device_type: "emulator"
+adb_serial: "emulator-5554"
+ip_address: null
+adb_port: 5554
+screen_pin: null
 
 # =============================================================================
 # ADVANCED SETTINGS (usually don't need to change)

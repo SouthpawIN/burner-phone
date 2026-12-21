@@ -39,6 +39,7 @@ def load_config(config_path: Optional[str] = None) -> DeviceConfig:
         ip_address=data.get('ip_address'),
         ssh_port=data.get('ssh_port', 8022),
         adb_port=data.get('adb_port', 5555),
+        adb_serial=data.get('adb_serial'),
         ssh_key=data.get('ssh_key', '~/.ssh/phone_access'),
         ssh_user=data.get('ssh_user', 'droid'),
         screen_pin=data.get('screen_pin'),
@@ -106,8 +107,9 @@ audio_output_path: "/sdcard/senter_out.wav"
 
 # === Android Studio Emulator ===
 # device_type: "emulator"
-# ip_address: "localhost"
-# adb_port: 5555
+# adb_serial: "emulator-5554"
+# ip_address: null
+# adb_port: 5554
 # screen_pin: null  # Emulators usually don't have PIN
 
 # === Waydroid (Android in container) ===
