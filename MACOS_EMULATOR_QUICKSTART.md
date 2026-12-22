@@ -52,7 +52,7 @@ sdkmanager --sdk_root="$ANDROID_SDK_ROOT" \
 Reuse an existing AVD with this name. Only create it when it is not already listed; this command does not delete or overwrite an existing AVD:
 
 ```bash
-if avdmanager list avd | awk -F': ' '$1 == "Name" { print $2 }' | grep -Fxq burner-test; then
+if emulator -list-avds | grep -Fxq burner-test; then
   echo "Reusing existing burner-test AVD"
 else
   echo no | avdmanager create avd \
