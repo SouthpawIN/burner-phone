@@ -175,9 +175,26 @@ class PhoneAgent:
             bool: Success status
         """
         print(f"📸 Taking screenshot...")
-        if hasattr(self.device, 'screenshot'):
-            return self.device.screenshot(output_path)
-        return False
+        if self.config.device_type == "emulator":
+            screenshot = getattr(self.device, "screenshot", None)
+            return screenshot(output_path) if screenshot else False
+
+        # Preserve the legacy unqualified ADB capture for plain ADB and Termux
+        # callers. The emulator path above is the only one that must be pinned.
+        try:
+            import subprocess
+            result = subprocess.run([
+                "adb", "exec-out", "screencap", "-p"
+            ], capture_output=True, timeout=10)
+
+            if result.returncode == 0:
+                with open(output_path, 'wb') as f:
+                    f.write(result.stdout)
+                return True
+            return False
+        except Exception as e:
+            print(f"Screenshot error: {e}")
+            return False
     
     def get_device_info(self) -> dict:
         """

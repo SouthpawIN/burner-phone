@@ -1,4 +1,6 @@
+import os
 import py_compile
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,6 +53,11 @@ class ProjectHealthTests(unittest.TestCase):
         quickstart = (PROJECT_ROOT / "MACOS_EMULATOR_QUICKSTART.md").read_text()
         self.assertIn("config.macos-emulator.yaml", quickstart)
         self.assertIn('adb_serial: "emulator-5554"', quickstart)
+        self.assertIn("grep -Fxq burner-test", quickstart)
+        self.assertGreaterEqual(
+            quickstart.count("if ! scripts/verify_emulator_target.sh burner-test emulator-5554; then"),
+            3,
+        )
 
     def _phone_agent(self, serial=None):
         return PhoneAgent(
@@ -87,6 +94,26 @@ class ProjectHealthTests(unittest.TestCase):
             self.assertTrue(agent.screenshot(str(output)))
 
         self.assertEqual(run.call_args.args[0][2], "emulator-5556")
+
+    def test_non_emulator_screenshot_keeps_legacy_unqualified_adb_capture(self):
+        for device_type in ("adb", "termux"):
+            with self.subTest(device_type=device_type), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "screen.png"
+                with patch("phone_agent.create_backend", return_value=SimpleNamespace()), patch(
+                    "subprocess.run",
+                    return_value=SimpleNamespace(returncode=0, stdout=b"PNG"),
+                ) as run:
+                    agent = PhoneAgent(
+                        device_config=DeviceConfig(name="test", device_type=device_type)
+                    )
+
+                    self.assertTrue(agent.screenshot(str(output)))
+
+                self.assertEqual(
+                    run.call_args.args[0],
+                    ["adb", "exec-out", "screencap", "-p"],
+                )
+                self.assertEqual(output.read_bytes(), b"PNG")
 
     def test_screenshot_does_not_retry_unqualified_when_target_is_unavailable(self):
         with tempfile.TemporaryDirectory() as directory, patch(
@@ -141,6 +168,50 @@ class ProjectHealthTests(unittest.TestCase):
             "test", "emulator", ip_address="127.0.0.1", adb_port=62001
         )
         self.assertEqual(resolve_emulator_serial(config), "127.0.0.1:62001")
+
+    def test_emulator_hostname_gets_and_keeps_its_tcp_port(self):
+        config = DeviceConfig(
+            "test", "emulator", ip_address="emulator-host.local", adb_port=5555
+        )
+        self.assertEqual(resolve_emulator_serial(config), "emulator-host.local:5555")
+
+        configured_endpoint = DeviceConfig(
+            "test", "emulator", ip_address="emulator-host.local:62001"
+        )
+        self.assertEqual(
+            resolve_emulator_serial(configured_endpoint), "emulator-host.local:62001"
+        )
+
+    def test_emulator_target_guard_accepts_only_the_exact_first_name_line(self):
+        guard = PROJECT_ROOT / "scripts" / "verify_emulator_target.sh"
+        with tempfile.TemporaryDirectory() as directory:
+            stub_dir = Path(directory)
+            adb = stub_dir / "adb"
+            adb.write_text(
+                "#!/bin/sh\n"
+                "printf '%s' \"${ADB_AVD_OUTPUT:-}\"\n"
+                "exit \"${ADB_STATUS:-0}\"\n"
+            )
+            adb.chmod(0o755)
+            environment = os.environ.copy()
+            environment["PATH"] = f"{stub_dir}{os.pathsep}{environment['PATH']}"
+
+            cases = (
+                ("burner-test\r\nOK\r\n", "0", 0),
+                ("burner-test-old\r\nOK\r\n", "0", 1),
+                ("", "1", 1),
+            )
+            for output, status, expected in cases:
+                with self.subTest(output=output, status=status):
+                    environment["ADB_AVD_OUTPUT"] = output
+                    environment["ADB_STATUS"] = status
+                    result = subprocess.run(
+                        [str(guard), "burner-test", "emulator-5554"],
+                        env=environment,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, expected)
 
 
 if __name__ == "__main__":

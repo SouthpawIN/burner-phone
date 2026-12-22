@@ -6,18 +6,21 @@ import time
 from pathlib import Path
 from .device_base import DeviceBackend, DeviceConfig
 from typing import Optional
+import re
 
 
 def resolve_emulator_serial(config: DeviceConfig) -> str:
     """Resolve the explicit ADB serial used for an emulator session."""
     if config.adb_serial:
         return config.adb_serial
-    if config.ip_address and config.ip_address.startswith("emulator-"):
+    if config.ip_address and re.fullmatch(r"emulator-\d+", config.ip_address):
         return config.ip_address
     if not config.ip_address:
         # 5555 is the legacy dataclass default; the first emulator serial is 5554.
         port = config.adb_port if config.adb_port not in {None, 5555} else 5554
         return f"emulator-{port}"
+    if ":" in config.ip_address:
+        return config.ip_address
     return f"{config.ip_address}:{config.adb_port or 5555}"
 
 

@@ -52,7 +52,7 @@ sdkmanager --sdk_root="$ANDROID_SDK_ROOT" \
 Reuse an existing AVD with this name. Only create it when it is not already listed; this command does not delete or overwrite an existing AVD:
 
 ```bash
-if avdmanager list avd | grep -q 'Name: burner-test'; then
+if avdmanager list avd | awk -F': ' '$1 == "Name" { print $2 }' | grep -Fxq burner-test; then
   echo "Reusing existing burner-test AVD"
 else
   echo no | avdmanager create avd \
@@ -77,7 +77,9 @@ adb -s emulator-5554 wait-for-device
 until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do
   sleep 2
 done
-test "$(adb -s emulator-5554 emu avd name | tr -d '\r')" = burner-test
+if ! scripts/verify_emulator_target.sh burner-test emulator-5554; then
+  exit 1
+fi
 adb -s emulator-5554 shell getprop ro.build.version.release
 ```
 
@@ -99,6 +101,12 @@ Create a new config file without overwriting an existing one. Keep the emulator 
 ```bash
 CONFIG_PATH="$PWD/config.macos-emulator.yaml"
 if [ -e "$CONFIG_PATH" ]; then
+  existing_name="$(awk -F: '$1 ~ /^[[:space:]]*name[[:space:]]*$/ { gsub(/[[:space:]\"]/, "", $2); print $2; exit }' "$CONFIG_PATH")"
+  existing_serial="$(awk -F: '$1 ~ /^[[:space:]]*adb_serial[[:space:]]*$/ { gsub(/[[:space:]\"]/, "", $2); print $2; exit }' "$CONFIG_PATH")"
+  if [ "$existing_name" != "burner-test" ] || [ "$existing_serial" != "emulator-5554" ]; then
+    echo "Refusing existing config: expected burner-test on emulator-5554" >&2
+    exit 1
+  fi
   echo "Using existing $CONFIG_PATH"
 else
   cat > "$CONFIG_PATH" <<'YAML'
@@ -115,14 +123,16 @@ fi
 Check the Python layer without touching a physical device:
 
 ```bash
-.venv/bin/python phone_agent.py --config "$CONFIG_PATH" --list
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
 Before any device control, repeat the AVD-name check:
 
 ```bash
-test "$(adb -s emulator-5554 emu avd name | tr -d '\r')" = burner-test
+if ! scripts/verify_emulator_target.sh burner-test emulator-5554; then
+  exit 1
+fi
+.venv/bin/python phone_agent.py --config "$CONFIG_PATH" --list
 ```
 
 ## 5. Stop the emulator
@@ -130,7 +140,9 @@ test "$(adb -s emulator-5554 emu avd name | tr -d '\r')" = burner-test
 Verify the target is still the intended AVD before shutting it down:
 
 ```bash
-test "$(adb -s emulator-5554 emu avd name | tr -d '\r')" = burner-test
+if ! scripts/verify_emulator_target.sh burner-test emulator-5554; then
+  exit 1
+fi
 adb -s emulator-5554 emu kill
 ```
 
