@@ -143,6 +143,8 @@ class PhoneAgent:
             bool: Success status
         """
         print(f"👆 Tapping at ({x}, {y})")
+        if hasattr(self.device, 'tap'):
+            return self.device.tap(x, y)
         return self.device._adb_shell(f"input tap {x} {y}") if hasattr(self.device, '_adb_shell') else False
     
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration: int = 300) -> bool:
@@ -158,6 +160,8 @@ class PhoneAgent:
             bool: Success status
         """
         print(f"👆 Swiping from ({x1}, {y1}) to ({x2}, {y2})")
+        if hasattr(self.device, 'swipe'):
+            return self.device.swipe(x1, y1, x2, y2, duration)
         return self.device._adb_shell(f"input swipe {x1} {y1} {x2} {y2} {duration}") if hasattr(self.device, '_adb_shell') else False
     
     def screenshot(self, output_path: str = "./assets/screen.png") -> bool:
@@ -171,20 +175,9 @@ class PhoneAgent:
             bool: Success status
         """
         print(f"📸 Taking screenshot...")
-        try:
-            import subprocess
-            result = subprocess.run([
-                "adb", "exec-out", "screencap", "-p"
-            ], capture_output=True, timeout=10)
-            
-            if result.returncode == 0:
-                with open(output_path, 'wb') as f:
-                    f.write(result.stdout)
-                return True
-            return False
-        except Exception as e:
-            print(f"Screenshot error: {e}")
-            return False
+        if hasattr(self.device, 'screenshot'):
+            return self.device.screenshot(output_path)
+        return False
     
     def get_device_info(self) -> dict:
         """

@@ -22,13 +22,13 @@ class DeviceConfig:
     ip_address: Optional[str] = None
     ssh_port: int = 8022
     adb_port: int = 5555
-    adb_serial: Optional[str] = None
     ssh_key: Optional[str] = None
     ssh_user: str = "droid"
     screen_pin: Optional[str] = None
     camera_path: str = "/sdcard/senter_gaze.jpg"
     audio_input_path: str = "/sdcard/senter_in.wav"
     audio_output_path: str = "/sdcard/senter_out.wav"
+    adb_serial: Optional[str] = None
 
 
 class DeviceBackend(ABC):
