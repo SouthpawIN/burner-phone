@@ -159,7 +159,7 @@ def demo_app_automation():
         return False
 
 
-def_demo_proactive_monitoring():
+def demo_proactive_monitoring():
     """Demo 3: Proactive alerts"""
     print("\n" + "="*70)
     print("DEMO 3: PROACTIVE MONITORING")

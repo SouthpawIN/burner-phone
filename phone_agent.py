@@ -143,6 +143,8 @@ class PhoneAgent:
             bool: Success status
         """
         print(f"👆 Tapping at ({x}, {y})")
+        if hasattr(self.device, 'tap'):
+            return self.device.tap(x, y)
         return self.device._adb_shell(f"input tap {x} {y}") if hasattr(self.device, '_adb_shell') else False
     
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration: int = 300) -> bool:
@@ -158,6 +160,8 @@ class PhoneAgent:
             bool: Success status
         """
         print(f"👆 Swiping from ({x1}, {y1}) to ({x2}, {y2})")
+        if hasattr(self.device, 'swipe'):
+            return self.device.swipe(x1, y1, x2, y2, duration)
         return self.device._adb_shell(f"input swipe {x1} {y1} {x2} {y2} {duration}") if hasattr(self.device, '_adb_shell') else False
     
     def screenshot(self, output_path: str = "./assets/screen.png") -> bool:
@@ -171,12 +175,18 @@ class PhoneAgent:
             bool: Success status
         """
         print(f"📸 Taking screenshot...")
+        if self.config.device_type == "emulator":
+            screenshot = getattr(self.device, "screenshot", None)
+            return screenshot(output_path) if screenshot else False
+
+        # Preserve the legacy unqualified ADB capture for plain ADB and Termux
+        # callers. The emulator path above is the only one that must be pinned.
         try:
             import subprocess
             result = subprocess.run([
                 "adb", "exec-out", "screencap", "-p"
             ], capture_output=True, timeout=10)
-            
+
             if result.returncode == 0:
                 with open(output_path, 'wb') as f:
                     f.write(result.stdout)

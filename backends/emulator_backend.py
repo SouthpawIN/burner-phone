@@ -6,6 +6,22 @@ import time
 from pathlib import Path
 from .device_base import DeviceBackend, DeviceConfig
 from typing import Optional
+import re
+
+
+def resolve_emulator_serial(config: DeviceConfig) -> str:
+    """Resolve the explicit ADB serial used for an emulator session."""
+    if config.adb_serial:
+        return config.adb_serial
+    if config.ip_address and re.fullmatch(r"emulator-\d+", config.ip_address):
+        return config.ip_address
+    if not config.ip_address:
+        # 5555 is the legacy dataclass default; the first emulator serial is 5554.
+        port = config.adb_port if config.adb_port not in {None, 5555} else 5554
+        return f"emulator-{port}"
+    if ":" in config.ip_address:
+        return config.ip_address
+    return f"{config.ip_address}:{config.adb_port or 5555}"
 
 
 class EmulatorBackend(DeviceBackend):
@@ -13,8 +29,9 @@ class EmulatorBackend(DeviceBackend):
     
     def __init__(self, config: DeviceConfig):
         super().__init__(config)
-        # Emulators typically run on localhost
-        self.emulator_addr = f"{config.ip_address or 'localhost'}:{config.adb_port or 5555}"
+        # The resolved target prevents accidental fallback, but a user-supplied serial
+        # is not validated here as belonging to an emulator.
+        self.emulator_addr = resolve_emulator_serial(config)
     
     def _adb_emu(self, command: str, timeout: int = 30) -> bool:
         """Execute ADB command targeting emulator"""
@@ -47,6 +64,30 @@ class EmulatorBackend(DeviceBackend):
             return result.returncode == 0
         except Exception as e:
             print(f"Emulator pull error: {e}")
+            return False
+
+    def tap(self, x: int, y: int) -> bool:
+        """Tap at screen coordinates on this emulator target."""
+        return self._adb_emu(f"input tap {x} {y}")
+
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, duration: int = 300) -> bool:
+        """Swipe on this emulator target."""
+        return self._adb_emu(f"input swipe {x1} {y1} {x2} {y2} {duration}")
+
+    def screenshot(self, output_path: str) -> bool:
+        """Capture a screenshot from this emulator target."""
+        try:
+            result = subprocess.run(
+                ["adb", "-s", self.emulator_addr, "exec-out", "screencap", "-p"],
+                capture_output=True,
+                timeout=10,
+            )
+            if result.returncode != 0:
+                return False
+            Path(output_path).write_bytes(result.stdout)
+            return True
+        except Exception as e:
+            print(f"Emulator screenshot error: {e}")
             return False
     
     def capture_camera(self) -> bool:

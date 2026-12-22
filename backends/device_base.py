@@ -28,6 +28,7 @@ class DeviceConfig:
     camera_path: str = "/sdcard/senter_gaze.jpg"
     audio_input_path: str = "/sdcard/senter_in.wav"
     audio_output_path: str = "/sdcard/senter_out.wav"
+    adb_serial: Optional[str] = None
 
 
 class DeviceBackend(ABC):
