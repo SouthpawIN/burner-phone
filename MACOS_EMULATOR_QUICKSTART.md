@@ -69,18 +69,10 @@ emulator -avd burner-test -port 5554 \
   -no-window -no-audio -no-snapshot-save -memory 3072
 ```
 
-Wait for Android to finish booting, then verify both the serial and the AVD name. A serial identifies an ADB port; it does not prove which AVD is behind that port:
+Wait for Android to finish booting, then verify both the serial and the AVD name. The helper checks the AVD immediately after `wait-for-device`, before any `shell` boot poll. A serial identifies an ADB port; it does not prove which AVD is behind that port:
 
 ```bash
-adb devices -l
-adb -s emulator-5554 wait-for-device
-until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do
-  sleep 2
-done
-if ! scripts/verify_emulator_target.sh burner-test emulator-5554; then
-  exit 1
-fi
-adb -s emulator-5554 shell getprop ro.build.version.release
+scripts/wait_for_emulator_ready.sh burner-test emulator-5554
 ```
 
 The expected Android version is `14` for the API 34 image. Never use an unqualified `adb shell` when a physical device may be attached.
@@ -101,12 +93,6 @@ Create a new config file without overwriting an existing one. Keep the emulator 
 ```bash
 CONFIG_PATH="$PWD/config.macos-emulator.yaml"
 if [ -e "$CONFIG_PATH" ]; then
-  existing_name="$(awk -F: '$1 ~ /^[[:space:]]*name[[:space:]]*$/ { gsub(/[[:space:]\"]/, "", $2); print $2; exit }' "$CONFIG_PATH")"
-  existing_serial="$(awk -F: '$1 ~ /^[[:space:]]*adb_serial[[:space:]]*$/ { gsub(/[[:space:]\"]/, "", $2); print $2; exit }' "$CONFIG_PATH")"
-  if [ "$existing_name" != "burner-test" ] || [ "$existing_serial" != "emulator-5554" ]; then
-    echo "Refusing existing config: expected burner-test on emulator-5554" >&2
-    exit 1
-  fi
   echo "Using existing $CONFIG_PATH"
 else
   cat > "$CONFIG_PATH" <<'YAML'
@@ -126,9 +112,12 @@ Check the Python layer without touching a physical device:
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Before any device control, repeat the AVD-name check:
+Before `--list`, load the same explicit config path through the project's `load_config` using the workspace virtual environment. This refuses parse failures and any target other than exactly `(device_type, name, adb_serial) == ('emulator', 'burner-test', 'emulator-5554')`, before a `PhoneAgent` is constructed:
 
 ```bash
+if ! .venv/bin/python scripts/verify_emulator_config.py "$CONFIG_PATH"; then
+  exit 1
+fi
 if ! scripts/verify_emulator_target.sh burner-test emulator-5554; then
   exit 1
 fi

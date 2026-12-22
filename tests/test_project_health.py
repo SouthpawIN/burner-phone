@@ -1,6 +1,7 @@
 import os
 import py_compile
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -54,9 +55,127 @@ class ProjectHealthTests(unittest.TestCase):
         self.assertIn("config.macos-emulator.yaml", quickstart)
         self.assertIn('adb_serial: "emulator-5554"', quickstart)
         self.assertIn("grep -Fxq burner-test", quickstart)
+        config_section = quickstart[quickstart.index("CONFIG_PATH="):quickstart.index("## 5. Stop")]
+        self.assertNotIn("awk", config_section)
+        config_guard = '.venv/bin/python scripts/verify_emulator_config.py "$CONFIG_PATH"'
+        self.assertIn(config_guard, config_section)
+        self.assertLess(config_section.index(config_guard), config_section.index("phone_agent.py --config"))
         self.assertGreaterEqual(
             quickstart.count("if ! scripts/verify_emulator_target.sh burner-test emulator-5554; then"),
-            3,
+            2,
+        )
+
+    def test_emulator_config_guard_accepts_reuse_and_refuses_mismatches_without_device_calls(self):
+        guard = PROJECT_ROOT / "scripts" / "verify_emulator_config.py"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adb_log = root / "adb.log"
+            adb = root / "adb"
+            adb.write_text(
+                "#!/bin/sh\n"
+                "printf '%s\\n' \"$*\" >> \"$ADB_LOG\"\n"
+            )
+            adb.chmod(0o755)
+            environment = os.environ.copy()
+            environment["PATH"] = f"{root}{os.pathsep}{environment['PATH']}"
+            environment["ADB_LOG"] = str(adb_log)
+
+            cases = (
+                (
+                    "valid reuse",
+                    "name: burner-test\ndevice_type: emulator\nadb_serial: emulator-5554\n",
+                    0,
+                ),
+                (
+                    "wrong backend with IP",
+                    "name: burner-test\ndevice_type: adb\nadb_serial: emulator-5554\nip_address: 192.0.2.1\n",
+                    1,
+                ),
+                (
+                    "different full serial",
+                    "name: burner-test\ndevice_type: emulator\nadb_serial: emulator-5554:62001\n",
+                    1,
+                ),
+            )
+            for label, contents, expected in cases:
+                with self.subTest(label=label):
+                    config = root / f"{label.replace(' ', '-')}.yaml"
+                    config.write_text(contents)
+                    if adb_log.exists():
+                        adb_log.unlink()
+                    result = subprocess.run(
+                        [sys.executable, str(guard), str(config)],
+                        cwd=PROJECT_ROOT,
+                        env=environment,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, expected)
+                    self.assertFalse(adb_log.exists(), result.stderr)
+
+    def test_emulator_identity_guard_precedes_shell_cli_and_shutdown(self):
+        wait_script = PROJECT_ROOT / "scripts" / "wait_for_emulator_ready.sh"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adb_log = root / "adb.log"
+            adb = root / "adb"
+            adb.write_text(
+                "#!/bin/sh\n"
+                "printf '%s\\n' \"$*\" >> \"$ADB_LOG\"\n"
+                "case \"$*\" in\n"
+                "  *' emu avd name') printf '%s\\n' \"${ADB_AVD_OUTPUT:-}\"; exit \"${ADB_STATUS:-0}\" ;;\n"
+                "  *' shell getprop sys.boot_completed') printf '1\\n'; exit 0 ;;\n"
+                "esac\n"
+            )
+            adb.chmod(0o755)
+            cli = root / "phone-agent-cli"
+            cli.write_text("#!/bin/sh\nprintf 'CLI %s\\n' \"$*\" >> \"$ADB_LOG\"\n")
+            cli.chmod(0o755)
+            launcher = root / "launcher.sh"
+            launcher.write_text(
+                "#!/bin/sh\n"
+                f"if ! {wait_script} burner-test emulator-5554; then exit 1; fi\n"
+                f"{cli} --config config.macos-emulator.yaml --list\n"
+                "adb -s emulator-5554 emu kill\n"
+            )
+            launcher.chmod(0o755)
+            environment = os.environ.copy()
+            environment["PATH"] = f"{root}{os.pathsep}{environment['PATH']}"
+            environment["ADB_LOG"] = str(adb_log)
+
+            for label, output, status in (("wrong", "other-avd\n", "0"), ("absent", "", "1")):
+                with self.subTest(label=label):
+                    if adb_log.exists():
+                        adb_log.unlink()
+                    environment["ADB_AVD_OUTPUT"] = output
+                    environment["ADB_STATUS"] = status
+                    result = subprocess.run(
+                        [str(launcher)],
+                        cwd=PROJECT_ROOT,
+                        env=environment,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    calls = adb_log.read_text().splitlines() if adb_log.exists() else []
+                    self.assertIn("-s emulator-5554 emu avd name", calls)
+                    self.assertFalse(any(" shell " in call for call in calls))
+                    self.assertFalse(any(call.startswith("CLI ") for call in calls))
+                    self.assertFalse(any(" emu kill" in call for call in calls))
+
+        quickstart = (PROJECT_ROOT / "MACOS_EMULATOR_QUICKSTART.md").read_text()
+        identity = "if ! scripts/verify_emulator_target.sh burner-test emulator-5554; then"
+        transport = "scripts/wait_for_emulator_ready.sh burner-test emulator-5554"
+        self.assertIn(transport, quickstart)
+        self.assertLess(quickstart.index(transport), quickstart.index("## 4. Configure"))
+        self.assertLess(quickstart.index(transport), quickstart.index(identity))
+        self.assertLess(
+            quickstart.index(identity, quickstart.index("## 4. Configure")),
+            quickstart.index("phone_agent.py --config"),
+        )
+        self.assertLess(
+            quickstart.index(identity, quickstart.index("## 5. Stop")),
+            quickstart.index("adb -s emulator-5554 emu kill"),
         )
 
     def _phone_agent(self, serial=None):
